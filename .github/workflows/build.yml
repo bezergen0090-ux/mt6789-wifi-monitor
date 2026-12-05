@@ -13,17 +13,16 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison flex libssl-dev make clang lld llvm
+          sudo apt-get install -y bc bison flex libssl-dev make clang lld llvm python3
 
       - name: Clone GKI 5.10 source & prepare headers
         run: |
-          git clone --depth=1 -b android12-5.10 https://googlesource.com kernel_src
+          git clone --depth=1 -b android12-5.10-2024-08 https://googlesource.com kernel_src
           cd kernel_src
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
           ./scripts/config --set-val CONFIG_KPROBES y
           ./scripts/config --set-val CONFIG_MODULES y
           ./scripts/config --disable CONFIG_MODULE_SIG
-          ./scripts/config --disable CONFIG_MODVERSIONS
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
           make ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION="-android12-9-00019-g4ea09a298bb4-ab12292661" modules_prepare
 
