@@ -1,0 +1,38 @@
+name: Build monx4 for GKI 5.10.209
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Download GKI Headers and Clang
+        run: |
+          mkdir -p build_env && cd build_env
+          curl -fL "https://android.com" -o kernel-headers.tar.gz
+          curl -fL "https://android.com" -o Module.symvers
+          mkdir -p headers && tar -xzf kernel-headers.tar.gz -C headers
+          git clone --depth=1 --filter=blob:none --sparse https://googlesource.com clang-prebuilts
+          cd clang-prebuilts && git sparse-checkout set clang-r416183b
+
+      - name: Compile monx4.ko
+        run: |
+          export PATH="$PWD/build_env/clang-prebuilts/clang-r416183b/bin:$PATH"
+          cp build_env/Module.symvers .
+          make -C build_env/headers M=$PWD \
+            ARCH=arm64 \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            LOCALVERSION="-android12-9-00019-g4ea09a298bb4-ab12292661" \
+            modules
+
+      - name: Upload monx4.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: monx4-mt6789-5.10.209
+          path: monx4.ko
+          
