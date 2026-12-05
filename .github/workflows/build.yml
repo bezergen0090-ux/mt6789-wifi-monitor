@@ -10,20 +10,26 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Download GKI Headers and Clang
+      - name: Install dependencies
         run: |
-          mkdir -p build_env && cd build_env
-          curl -fL "https://android.com" -o kernel-headers.tar.gz
-          curl -fL "https://android.com" -o Module.symvers
-          mkdir -p headers && tar -xzf kernel-headers.tar.gz -C headers
-          git clone --depth=1 --filter=blob:none --sparse https://googlesource.com clang-prebuilts
-          cd clang-prebuilts && git sparse-checkout set clang-r416183b
+          sudo apt-get update
+          sudo apt-get install -y bc bison flex libssl-dev make clang lld llvm
+
+      - name: Clone GKI 5.10 source & prepare headers
+        run: |
+          git clone --depth=1 -b android12-5.10 https://googlesource.com kernel_src
+          cd kernel_src
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 gki_defconfig
+          ./scripts/config --set-val CONFIG_KPROBES y
+          ./scripts/config --set-val CONFIG_MODULES y
+          ./scripts/config --disable CONFIG_MODULE_SIG
+          ./scripts/config --disable CONFIG_MODVERSIONS
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 olddefconfig
+          make ARCH=arm64 LLVM=1 LLVM_IAS=1 LOCALVERSION="-android12-9-00019-g4ea09a298bb4-ab12292661" modules_prepare
 
       - name: Compile monx4.ko
         run: |
-          export PATH="$PWD/build_env/clang-prebuilts/clang-r416183b/bin:$PATH"
-          cp build_env/Module.symvers .
-          make -C build_env/headers M=$PWD \
+          make -C kernel_src M=$PWD \
             ARCH=arm64 \
             LLVM=1 \
             LLVM_IAS=1 \
