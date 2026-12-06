@@ -149,13 +149,13 @@ class EapolExtractorTest {
     }
 
     private fun dataFrame(eapol: ByteArray, tods: Boolean, fromds: Boolean, seq: Int): ByteArray {
-        val to = if (tods) sta else ap
-        val from = if (fromds) ap else sta
+        val a1 = if (fromds) sta else ap
+        val a2 = if (tods) sta else ap
         val f = ByteArray(24 + 8 + eapol.size)
         f[0] = 0x08
         f[1] = ((if (tods) 1 else 0) or (if (fromds) 2 else 0)).toByte()
-        to.copyInto(f, 4)
-        from.copyInto(f, 10)
+        a1.copyInto(f, 4)
+        a2.copyInto(f, 10)
         ap.copyInto(f, 16)
         f[22] = ((seq shl 4) and 0xff).toByte()
         f[23] = (((seq shl 4) ushr 8) and 0xff).toByte()
