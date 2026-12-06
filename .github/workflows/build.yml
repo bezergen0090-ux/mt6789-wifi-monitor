@@ -1,158 +1,31 @@
-name: build-monx4
 
-# Кладётся в .github/workflows/build.yml
-# Нужны два файла с твоего телефона (см. сообщение): device/config и device/crc.txt
-
-on:
-  workflow_dispatch:
-    inputs:
-      kernel_ref:
-        description: "Коммит/ветка kernel/common (хеш из uname -r)"
-        default: "4ea09a298bb4"
-      clang_ver:
-        description: "AOSP clang (смотри CONFIG_CC_VERSION_TEXT в device/config)"
-        default: "clang-r416183b"
-  push:
-    paths:
-      - "src/**"
-      - "device/**"
-      - ".github/workflows/build.yml"
-
-env:
-  KERNEL_REF: ${{ inputs.kernel_ref || '4ea09a298bb4' }}
-  CLANG_VER: ${{ inputs.clang_ver || 'clang-r416183b' }}
-  KERNEL_VERSION: "5.10.209"
-
-jobs:
-  build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Проверка файлов с устройства
+      - name: Clone exact Android GKI 5.10.209 source
         run: |
-          test -s device/config  || { echo "::error::нет device/config (zcat /proc/config.gz)"; exit 1; }
-          test -s device/crc.txt || { echo "::error::нет device/crc.txt (grep ' __crc_' /proc/kallsyms)"; exit 1; }
-          total=$(grep -c ' __crc_' device/crc.txt || true)
-          zeros=$(awk 'NF==3 && $1 ~ /^0+$/' device/crc.txt | wc -l)
-          echo "CRC строк: $total, нулевых адресов: $zeros"
-          if [ "$total" -lt 1000 ] || [ "$zeros" -eq "$total" ]; then
-            echo "::error::crc.txt пустой или с нулями (снимай от root, при kptr_restrict=0)"
-            exit 1
-          fi
+          set -eux
 
-      - name: Зависимости
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev \
-            libdw-dev cpio rsync python3 kmod lz4 zstd git curl xz-utils
+          REPO="https://android.googlesource.com/kernel/common"
+          TAG="android12-5.10-2024-05_r7"
+          COMMIT="4ea09a298bb470d0572d130b19cfa797583cd2b0"
 
-      - name: Clang
-        run: |
-          mkdir -p "$HOME/clang"
-          URL="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master-kernel-build-2021/${CLANG_VER}.tar.gz"
-          if curl -fsSL --retry 3 "$URL" | tar -xz -C "$HOME/clang"; then
-            echo "CLANG_BIN=$HOME/clang/bin" >> "$GITHUB_ENV"
-          else
-            echo "::warning::AOSP clang не скачался, ставлю clang-12 из apt"
-            sudo apt-get install -y clang-12 lld-12 llvm-12
-            mkdir -p "$HOME/llvm-bin"
-            for f in /usr/lib/llvm-12/bin/*; do ln -sf "$f" "$HOME/llvm-bin/$(basename "$f")"; done
-            echo "CLANG_BIN=$HOME/llvm-bin" >> "$GITHUB_ENV"
-          fi
-          . "$GITHUB_ENV" 2>/dev/null || true
-          CB="${CLANG_BIN:-$HOME/clang/bin}"
-          [ -x "$CB/clang" ] || CB="$HOME/llvm-bin"
-          echo "Собираю этим:"; "$CB/clang" --version | head -1
-          echo "Ядро устройства:"; grep CONFIG_CC_VERSION_TEXT device/config || true
+          rm -rf /home/runner/gki-src
 
-      - name: Исходники ядра
-        run: |
-          git clone --filter=blob:none --no-checkout --single-branch -b android12-5.10 \
-            https://android.googlesource.com/kernel/common "$HOME/gki-src"
-          cd "$HOME/gki-src"
-          if ! git checkout -q "$KERNEL_REF" 2>/dev/null; then
-            echo "Коммита нет в android12-5.10, тяну релизные ветки"
-            git fetch -q --filter=blob:none origin \
-              '+refs/heads/android12-5.10-*:refs/remotes/origin/rel/*'
-            git checkout -q "$KERNEL_REF"
-          fi
-          git log -1 --oneline
-          ver=$(make kernelversion)
-          echo "kernelversion = $ver"
-          if [ "$ver" != "$KERNEL_VERSION" ]; then
-            echo "::error::получилось $ver, а нужно $KERNEL_VERSION: не тот коммит"
-            exit 1
-          fi
+          git clone \
+            --filter=blob:none \
+            --no-checkout \
+            --depth=1 \
+            --branch "$TAG" \
+            "$REPO" \
+            /home/runner/gki-src
 
-      - name: Подготовка ядра (config, Module.symvers, modules_prepare)
-        run: |
-          set -e
-          export PATH="${CLANG_BIN}:$PATH"
-          MAKE_ARGS="ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- HOSTCC=gcc HOSTCXX=g++"
-          echo "MAKE_ARGS=$MAKE_ARGS" >> "$GITHUB_ENV"
-          cd "$HOME/gki-src"
-          cp "$GITHUB_WORKSPACE/device/config" .config
-          scripts/config --file .config -d DEBUG_INFO_BTF -d DEBUG_INFO_BTF_MODULES || true
-          make $MAKE_ARGS olddefconfig
-          for o in MODVERSIONS CFI_CLANG LTO_CLANG_THIN KPROBES SMP PREEMPT MODULE_UNLOAD; do
-            a=$(grep -E "^(# )?CONFIG_$o[ =]" "$GITHUB_WORKSPACE/device/config" || true)
-            b=$(grep -E "^(# )?CONFIG_$o[ =]" .config || true)
-            [ "$a" = "$b" ] || echo "::warning::CONFIG_$o изменился после olddefconfig: [$a] -> [$b]"
-          done
-          # CRC строго с твоего устройства
-          awk 'NF==3 && $3 ~ /^__crc_/ {printf "0x%s\t%s\tvmlinux\tEXPORT_SYMBOL_GPL\t\n", substr($1,length($1)-7), substr($3,7)}' \
-            "$GITHUB_WORKSPACE/device/crc.txt" > Module.symvers
-          wc -l Module.symvers
-          make $MAKE_ARGS modules_prepare -j"$(nproc)"
+          cd /home/runner/gki-src
 
-      - name: Сборка monx / monx4
-        run: |
-          export PATH="${CLANG_BIN}:$PATH"
-          make -C "$HOME/gki-src" M="$GITHUB_WORKSPACE/src" $MAKE_ARGS modules
-          ls -l src/*.ko
+          git checkout --detach "$COMMIT"
 
-      - name: Проверка CRC модулей против устройства
-        run: |
-          export PATH="${CLANG_BIN}:$PATH"
-          for ko in monx monx4; do
-            llvm-objcopy --dump-section __versions=/tmp/$ko.versions src/$ko.ko /tmp/$ko.dummy.ko
-          done
-          python3 - <<'PY'
-          import sys
-          dev = {}
-          for l in open('device/crc.txt'):
-              p = l.split()
-              if len(p) == 3 and p[2].startswith('__crc_'):
-                  dev[p[2][6:]] = int(p[0][-8:], 16)
-          bad = False
-          for ko in ('monx', 'monx4'):
-              data = open(f'/tmp/{ko}.versions', 'rb').read()
-              for i in range(0, len(data), 64):
-                  rec = data[i:i+64]
-                  if len(rec) < 64:
-                      break
-                  crc = int.from_bytes(rec[:8], 'little') & 0xffffffff
-                  name = rec[8:].split(b'\0')[0].decode()
-                  if name not in dev:
-                      print(f"::error::{ko}.ko: символа {name} нет в ядре устройства")
-                      bad = True
-                  elif dev[name] != crc:
-                      print(f"::error::{ko}.ko: CRC {name}: {crc:08x} != {dev[name]:08x}")
-                      bad = True
-                  else:
-                      print(f"ok {ko}: {name} {crc:08x}")
-          sys.exit(1 if bad else 0)
-          PY
-          modinfo src/monx4.ko | grep -E '^(vermagic|name|license)' | tee vermagic.txt
-          echo "Ядро устройства: 5.10.209-android12-9-00019-g4ea09a298bb4-ab12292661"
+          echo "=== VERIFY KERNEL SOURCE ==="
+          git rev-parse HEAD
+          git describe --tags --always
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: monx-5.10.209
-          path: |
-            src/monx.ko
-            src/monx4.ko
-            vermagic.txt
-            
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+
+          echo "Correct GKI 5.10.209 source selected"
+          
