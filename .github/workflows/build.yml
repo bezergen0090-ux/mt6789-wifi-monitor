@@ -67,16 +67,20 @@ jobs:
           echo "Собираю этим:"; "$CB/clang" --version | head -1
           echo "Ядро устройства:"; grep CONFIG_CC_VERSION_TEXT device/config || true
 
-      - name: Исходники ядра
+            - name: Исходники ядра
         run: |
           git clone --filter=blob:none --no-checkout --single-branch -b android12-5.10 \
             https://android.googlesource.com/kernel/common "$HOME/gki-src"
           cd "$HOME/gki-src"
           if ! git checkout -q "$KERNEL_REF" 2>/dev/null; then
-            echo "Коммита нет в android12-5.10, тяну релизные ветки"
-            git fetch -q --filter=blob:none origin \
-              '+refs/heads/android12-5.10-*:refs/remotes/origin/rel/*'
-            git checkout -q "$KERNEL_REF"
+            echo "Коммита нет в android12-5.10, тяну релизные ветки (вкл. deprecated)"
+            git fetch --filter=blob:none origin \
+              '+refs/heads/android12-5.10*:refs/remotes/origin/android12-5.10*' \
+              '+refs/heads/deprecated/android12-5.10*:refs/remotes/origin/deprecated/android12-5.10*'
+            if ! git checkout -q "$KERNEL_REF"; then
+              echo "::error::$KERNEL_REF нет ни в одной ветке android12-5.10"
+              exit 1
+            fi
           fi
           git log -1 --oneline
           ver=$(make kernelversion)
