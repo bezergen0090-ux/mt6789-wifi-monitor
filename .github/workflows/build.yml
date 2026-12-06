@@ -98,7 +98,10 @@ jobs:
           echo "MAKE_ARGS=$MAKE_ARGS" >> "$GITHUB_ENV"
           cd "$HOME/gki-src"
           cp "$GITHUB_WORKSPACE/device/config" .config
-          scripts/config --file .config -d DEBUG_INFO_BTF -d DEBUG_INFO_BTF_MODULES || true
+          scripts/config --file .config \
+            -d DEBUG_INFO_BTF -d DEBUG_INFO_BTF_MODULES \
+            -d TRIM_UNUSED_KSYMS || true
+          scripts/config --file .config --set-str UNUSED_KSYMS_WHITELIST "" || true
           make $MAKE_ARGS olddefconfig
           for o in MODVERSIONS CFI_CLANG LTO_CLANG_THIN KPROBES SMP PREEMPT MODULE_UNLOAD; do
             a=$(grep -E "^(# )?CONFIG_$o[ =]" "$GITHUB_WORKSPACE/device/config" || true)
