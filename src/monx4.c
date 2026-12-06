@@ -60,10 +60,23 @@ static ssize_t rd(struct file *f,char __user *ub,size_t len,loff_t *o){
     kfree(kb); return r;
 }
 static const struct proc_ops pops={.proc_read=rd};
-static int __init mi(void){int i,n=0; proc_create("monx4",0,NULL,&pops);
-    for(i=0;i<2;i++) if(!register_kprobe(&kps[i])) n++;
+/* Some vendor GKI kernels trim the kprobe exports (TRIM_UNUSED_KSYMS), so the
+ * symbols are not in the module export table. Like monx.c, take their kallsyms
+ * addresses from userspace instead of linking against them. */
+static unsigned long ra, ua;
+module_param(ra, ulong, 0); module_param(ua, ulong, 0);
+MODULE_PARM_DESC(ra, "kallsyms address of register_kprobe");
+MODULE_PARM_DESC(ua, "kallsyms address of unregister_kprobe");
+typedef int (*reg_kprobe_fn)(struct kprobe *);
+typedef void (*unreg_kprobe_fn)(struct kprobe *);
+static int __nocfi __init mi(void){
+    int i,n=0; reg_kprobe_fn reg=(reg_kprobe_fn)ra;
+    if(!reg){ pr_err("monx4: ra (register_kprobe addr) not set; pass ra=0x... ua=0x...\n"); return -EINVAL; }
+    proc_create("monx4",0,NULL,&pops);
+    for(i=0;i<2;i++) if(!reg(&kps[i])) n++;
     pr_info("MONX4 v2: probes=%d /proc/monx4\n",n); return 0;}
-static void __exit me(void){int i; for(i=0;i<2;i++) unregister_kprobe(&kps[i]);
+static void __nocfi __exit me(void){int i; unreg_kprobe_fn unreg=(unreg_kprobe_fn)ua;
+    if(unreg) for(i=0;i<2;i++) unreg(&kps[i]);
     remove_proc_entry("monx4",NULL); pr_info("MONX4 captured=%lu dropped=%lu\n",captured,dropped);}
 module_init(mi); module_exit(me);
 MODULE_LICENSE("GPL"); MODULE_DESCRIPTION("monx4 raw capture");

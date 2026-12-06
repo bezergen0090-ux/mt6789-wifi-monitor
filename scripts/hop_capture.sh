@@ -9,9 +9,11 @@ cd /data/local/tmp
 SEC=${1:-20}
 echo 0 > /proc/sys/kernel/kptr_restrict
 SM=0x$(awk '$3=="priv_driver_set_mcr"{print $1}' /proc/kallsyms)
+RA=0x$(awk '$3=="register_kprobe"{print $1}' /proc/kallsyms)
+UA=0x$(awk '$3=="unregister_kprobe"{print $1}' /proc/kallsyms)
 wr(){ CMD="set_mcr $1 $2"; rmmod monx 2>/dev/null; insmod monx.ko ifname=wlan0 a1=$SM c1="\"$CMD\"" 2>/dev/null; rmmod monx 2>/dev/null; }
 rmmod monx4 2>/dev/null
-insmod monx4.ko || { echo fail; exit 1; }
+insmod monx4.ko ra=$RA ua=$UA || { echo fail; exit 1; }
 : > monx4_cap.bin
 end=$(( $(date +%s) + SEC ))
 # background scan loop = channel hopping
