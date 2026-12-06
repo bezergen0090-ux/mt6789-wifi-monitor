@@ -14,3 +14,7 @@ src/.tmp_versions/
 *.pcap
 *_cap.bin
 monx4_cap.bin
+
+# python
+__pycache__/
+*.pyc
