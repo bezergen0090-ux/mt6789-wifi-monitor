@@ -67,7 +67,7 @@ jobs:
           echo "Собираю этим:"; "$CB/clang" --version | head -1
           echo "Ядро устройства:"; grep CONFIG_CC_VERSION_TEXT device/config || true
 
-            - name: Исходники ядра
+      - name: Исходники ядра
         run: |
           git clone --filter=blob:none --no-checkout --single-branch -b android12-5.10 \
             https://android.googlesource.com/kernel/common "$HOME/gki-src"
@@ -159,4 +159,3 @@ jobs:
             src/monx.ko
             src/monx4.ko
             vermagic.txt
-            
