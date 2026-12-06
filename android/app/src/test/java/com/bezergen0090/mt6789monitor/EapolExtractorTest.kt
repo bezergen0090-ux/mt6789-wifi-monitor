@@ -46,8 +46,17 @@ class EapolExtractorTest {
             val eapol = fromHex(t[7])
             val mp = t[8].toInt(16)
 
-            val srcNonce = if (mp == 3 || mp == 4) anonce else snonce
-            val ptk = prf(pmk, srcNonce, extNonce, ap, sta)
+            val emb = eapol.copyOfRange(17, 49)
+            val an: ByteArray
+            val sn: ByteArray
+            if (mp in 0..2) {
+                an = extNonce
+                sn = emb
+            } else {
+                an = emb
+                sn = extNonce
+            }
+            val ptk = prf(pmk, an, sn, ap, sta)
             val zeroed = eapol.copyOf()
             for (i in 81 until 97) zeroed[i] = 0
             val want = hmac(ptk.copyOfRange(0, 16), zeroed).copyOfRange(0, 16)
