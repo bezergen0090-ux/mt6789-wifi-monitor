@@ -10,7 +10,13 @@ object RootShell {
     }
 
     fun suBinary(): String {
-        for (path in listOf("/system/bin/su", "/system/xbin/su")) {
+        for (path in listOf(
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/data/adb/ksu/bin/su",
+            "/debug_ramdisk/su",
+            "/sbin/su",
+        )) {
             if (File(path).exists()) return path
         }
         return "su"
