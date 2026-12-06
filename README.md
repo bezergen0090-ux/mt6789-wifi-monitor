@@ -84,6 +84,28 @@ must be another device — there is no deauth/injection in this project. PMKID
 needs only M1. Foreign data-lock is 2.4 GHz for now; 5 GHz needs the band-1
 RFCR. Details and how to force a reconnect: [docs/HANDSHAKE.md](docs/HANDSHAKE.md).
 
+## Android app (APK)
+
+The `android/` project wraps the same capture and extractor in a one-screen app.
+It bundles `monx.ko`, `monx4.ko` and `handshake_capture.sh`, runs them through
+root (KernelSU / Magisk), then extracts the handshake on the phone — no Python
+or PC needed for the `.22000`.
+
+Build it in CI: **Actions → build-apk → Run workflow**, wait for the green run
+and download the `mt6789-monitor-debug` artifact. Install the debug APK with
+`adb install -r app-debug.apk`.
+
+- Start/Stop capture, Extract, and share `.22000` / `.eapol.pcap` / raw dump.
+- The extractor is a Kotlin port of `eapol_extract.py`; a JVM unit test
+  recomputes PMKID and EAPOL MICs against a known PSK on every build.
+- If the bundled modules don't match your kernel/firmware, put custom
+  `monx.ko` and `monx4.ko` in `/sdcard/Download/mt6789-monitor/`; the app uses
+  those instead (and falls back to the bundled copy if the copy fails).
+- Grant superuser to **MT6789 Monitor** in KernelSU Next / Magisk. The app
+  checks root on launch and shows the kernel release.
+- Keep the app open while capturing (first version runs in the activity and
+  holds a wake lock); Stop sends `SIGTERM` via `/data/local/tmp/monx_capture.pid`.
+
 <details>
 <summary><b>Quick start</b> — build, push, capture</summary>
 
@@ -120,9 +142,11 @@ Read a chip register live (normal mode): `sh scripts/read_reg.sh 0x820f5000`.
 src/         monx.c (RFCR writer), monx4.c (kprobe capture), Makefile
 scripts/     capture (device, sh) + post-processing (host, python) + read_reg.sh
              mon/hop/handshake capture, wrap_pcap, eapol_extract, dev_inventory
+android/     APK: Kotlin UI, root capture, EAPOL extractor, bundled modules/assets
 docs/        MECHANISM, REGISTERS, HQA-PROTOCOL, BUILD, BAND1-5GHZ, HANDSHAKE
 reference/   device kernel config, symbol CRCs, HQA command table, pentest fragment
 prebuilt/    modules + HQA tools built for the emerald kernel (see prebuilt/README)
+.github/     workflows: build.yml (kernel modules), build-apk.yml (debug APK)
 ```
 </details>
 

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">MT6789 Monitor</string>
+    <string name="status_checking">Checking root…</string>
+    <string name="seconds_hint">Capture seconds (10–3600)</string>
+    <string name="ssid_hint">SSID override (optional)</string>
+    <string name="start">Start capture</string>
+    <string name="stop">Stop</string>
+    <string name="extract">Extract</string>
+    <string name="share_22000">Share .22000</string>
+    <string name="share_pcap">Share pcap</string>
+    <string name="share_dump">Share dump</string>
+    <string name="root_fail">root: FAILED — grant superuser to MT6789 Monitor</string>
+</resources>
