@@ -15,7 +15,7 @@ class EapolExtractorTest {
     private val ssid = "TestNet".toByteArray(Charsets.UTF_8)
     private val pass = "password123"
     private val ap = byteArrayOf(0x02, 0x11, 0x22, 0x33, 0x44, 0x55)
-    private val sta = byteArrayOf(0x02, 0x66, 0x77, 0x88, 0x99, 0xaa.toByte())
+    private val sta = byteArrayOf(0x02, 0x66, 0x77, 0x88.toByte(), 0x99.toByte(), 0xaa.toByte())
     private val anonce = ByteArray(32) { 0xaa.toByte() }
     private val snonce = ByteArray(32) { 0x11.toByte() }
     private val pmkid = ByteArray(16) { (0x30 + it).toByte() }
