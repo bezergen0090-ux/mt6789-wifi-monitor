@@ -51,14 +51,23 @@ class MainActivity : AppCompatActivity() {
     private fun checkRoot() {
         io.execute {
             val who = RootShell.run("export PATH=/system/bin:/system/xbin:\$PATH; id")
-            val kernel = RootShell.run("export PATH=/system/bin:/system/xbin:\$PATH; uname -r")
+            val kernel = RootShell.run("export PATH=/system/bin:/system/xbin:\$PATH; uname -a")
+            val ver = RootShell.run("export PATH=/system/bin:/system/xbin:\$PATH; cat /proc/version 2>/dev/null")
             runOnUiThread {
                 rootOk = who.ok && who.output.contains("uid=0")
+                val k = kernel.output.trim().ifEmpty { ver.output.trim() }
+                val compat = when {
+                    k.contains("5.10.209-android12-9-00019-g4ea09a298bb4") -> "target match (5.10.209 android12-9)"
+                    k.contains("5.10.") -> "5.10 kernel (needs matching 5.10 build; 6.12 prebuilts will NOT load)"
+                    k.contains("6.12.") -> "6.12 kernel (repo prebuilt target)"
+                    else -> "unknown kernel target"
+                }
                 binding.tvStatus.text = if (rootOk) {
-                    "root: OK\nkernel: ${kernel.output.trim()}"
+                    "root: OK\nkernel: $k\ncompat: $compat"
                 } else {
                     getString(R.string.root_fail) + "\n" + who.output.trim()
                 }
+                appendLog("compat: $compat")
                 updateButtons()
             }
         }
@@ -69,6 +78,7 @@ class MainActivity : AppCompatActivity() {
         val seconds = (binding.etSeconds.text.toString().toIntOrNull() ?: 180).coerceIn(10, 3600)
         binding.etSeconds.setText(seconds.toString())
         val ssid = binding.etSsid.text.toString().trim().ifEmpty { null }
+        val allowRfcr = binding.cbAllowRfcr.isChecked
 
         capturing = true
         binding.tvSummary.text = ""
@@ -87,6 +97,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 appendLog("starting capture for ${seconds}s")
                 val cmd = "export PATH=/system/bin:/system/xbin:\$PATH; " +
+                    "ALLOW_RFCR_WRITE=${if (allowRfcr) 1 else 0} " +
                     "sh /data/local/tmp/handshake_capture.sh $seconds wlan0"
                 val process = RootShell.start(cmd)
                 captureProcess = process

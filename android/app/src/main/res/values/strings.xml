@@ -3,6 +3,7 @@
     <string name="status_checking">Checking root…</string>
     <string name="seconds_hint">Capture seconds (10–3600)</string>
     <string name="ssid_hint">SSID override (optional)</string>
+    <string name="allow_rfcr">Allow RFCR write (unsafe on unverified 5.10 kernels)</string>
     <string name="start">Start capture</string>
     <string name="stop">Stop</string>
     <string name="extract">Extract</string>
