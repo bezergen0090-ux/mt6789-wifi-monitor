@@ -108,6 +108,13 @@
                 android:text="@string/share_dump" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnDiag"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/diagnostics" />
+
         <ProgressBar
             android:id="@+id/progressBar"
             android:layout_width="wrap_content"

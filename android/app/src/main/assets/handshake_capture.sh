@@ -30,7 +30,7 @@ echo 0 > /proc/sys/kernel/kptr_restrict
 SM=0x$(awk '$3=="priv_driver_set_mcr"{print $1}' /proc/kallsyms)
 RA=0x$(awk '$3=="register_kprobe"{print $1}' /proc/kallsyms)
 UA=0x$(awk '$3=="unregister_kprobe"{print $1}' /proc/kallsyms)
-wr(){ CMD="set_mcr $1 $2"; rmmod monx 2>/dev/null; insmod monx.ko ifname=$IFACE a1=$SM c1="\"$CMD\"" 2>/dev/null; rmmod monx 2>/dev/null; }
+wr(){ CMD="set_mcr $1 $2"; rmmod monx 2>/dev/null; insmod monx.ko ifname=$IFACE a1=$SM c1="\"$CMD\""; RC=$?; rmmod monx 2>/dev/null; if [ $RC -ne 0 ]; then echo "monx insmod fail ($RC)"; dmesg | tail -15; fi; return $RC; }
 CLEANED=0
 cleanup(){ [ "$CLEANED" = 1 ] && return; CLEANED=1; wr 0x820f5000 0x000cef1b; rmmod monx4 2>/dev/null; rm -f /data/local/tmp/monx_capture.pid; }
 trap 'cleanup; echo "stopped"; exit 0' INT TERM HUP
@@ -39,6 +39,7 @@ trap cleanup EXIT
 CH=$(iw dev $IFACE info 2>/dev/null | awk '/channel/{print $2}')
 LINK=$(iw dev $IFACE link 2>/dev/null | head -1)
 BSSID=$(iw dev $IFACE link 2>/dev/null | awk '/Connected to/{print $3}')
+echo "kernel: $(uname -r)"
 echo "link:  $LINK"
 [ -n "$BSSID" ] && echo "bssid: $BSSID"
 [ -n "$CH" ] && echo "channel: $CH"
@@ -51,8 +52,8 @@ case "$CH" in
 esac
 
 rmmod monx4 2>/dev/null
-insmod monx4.ko ra=$RA ua=$UA || { echo "monx4 insmod fail"; exit 1; }
-wr 0x820f5000 0x0000e00b
+insmod monx4.ko ra=$RA ua=$UA || { echo "monx4 insmod fail"; dmesg | tail -25; exit 1; }
+wr 0x820f5000 0x0000e00b || { echo "RFCR open failed"; exit 1; }
 : > monx4_cap.bin
 
 echo "capturing ${SEC}s -> /data/local/tmp/monx4_cap.bin"

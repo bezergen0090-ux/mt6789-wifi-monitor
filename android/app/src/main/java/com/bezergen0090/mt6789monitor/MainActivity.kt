@@ -37,6 +37,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnShareDump.setOnClickListener {
             share("monx4_cap.bin", "application/octet-stream")
         }
+        binding.btnDiag.setOnClickListener { runDiagnostics(true) }
 
         updateButtons()
         checkRoot()
@@ -76,8 +77,10 @@ class MainActivity : AppCompatActivity() {
         updateButtons()
 
         io.execute {
+            var captureOk = false
             try {
                 val deploy = deploy()
+                if (deploy.output.isNotBlank()) appendLog(deploy.output.trim())
                 if (!deploy.ok) {
                     appendLog("deploy failed:\n" + deploy.output.trim())
                     return@execute
@@ -90,7 +93,9 @@ class MainActivity : AppCompatActivity() {
                 process.inputStream.bufferedReader().useLines { lines ->
                     lines.forEach { line -> appendLog(line) }
                 }
-                appendLog("capture exited: ${process.waitFor()}")
+                val exit = process.waitFor()
+                appendLog("capture exited: $exit")
+                captureOk = exit == 0
 
                 val dump = File(filesDir, "monx4_cap.bin")
                 val copy = RootShell.run("cp /data/local/tmp/monx4_cap.bin '${dump.absolutePath}'")
@@ -109,6 +114,7 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     capturing = false
                     updateButtons()
+                    if (!captureOk) runDiagnostics(true)
                 }
             }
         }
@@ -127,6 +133,42 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun runDiagnostics(autoShare: Boolean) {
+        if (capturing) return
+        val appLog = binding.tvLog.text.toString()
+        binding.btnDiag.isEnabled = false
+        appendLog("collecting diagnostics…")
+        io.execute {
+            val cmd = "export PATH=/system/bin:/system/xbin:/vendor/bin:\$PATH; " +
+                "echo '== uname =='; uname -a; " +
+                "echo '== version =='; cat /proc/version; " +
+                "echo '== page =='; getconf PAGE_SIZE 2>/dev/null; " +
+                "echo '== props =='; getprop ro.product.model; getprop ro.build.display.id; getprop ro.build.version.release; " +
+                "echo '== config =='; (zcat /proc/config.gz 2>/dev/null || gzip -dc /proc/config.gz 2>/dev/null) | " +
+                "grep -E 'CONFIG_MODVERSIONS|CONFIG_MODULE_UNLOAD|CONFIG_PREEMPT=|CONFIG_MODULE_SIG|CONFIG_ARM64_(4K|16K|64K)_PAGES|CONFIG_CFI|CONFIG_KCFI'; " +
+                "echo '== deployed =='; ls -l /data/local/tmp/monx.ko /data/local/tmp/monx4.ko /data/local/tmp/handshake_capture.sh 2>&1; " +
+                "sha256sum /data/local/tmp/monx.ko /data/local/tmp/monx4.ko 2>&1; " +
+                "echo '== custom =='; ls -l /sdcard/Download/mt6789-monitor/ 2>&1; " +
+                "sha256sum /sdcard/Download/mt6789-monitor/*.ko 2>&1; " +
+                "echo '== loaded =='; cat /proc/modules | grep -E 'monx' 2>/dev/null; " +
+                "echo '== dmesg =='; dmesg | tail -300"
+            val result = RootShell.run(cmd, timeoutSeconds = 60)
+            val text = buildString {
+                append("MT6789 Monitor diagnostics\n\n")
+                append("app log:\n").append(appLog).append("\n\n")
+                append("root exit: ").append(result.code).append("\n\n")
+                append("command output:\n").append(result.output)
+            }
+            val file = File(filesDir, "mt6789-diagnostics.txt")
+            file.writeText(text)
+            runOnUiThread {
+                appendLog("diagnostics: ${file.length()} bytes (exit ${result.code})")
+                binding.btnDiag.isEnabled = true
+                if (autoShare) share("mt6789-diagnostics.txt", "text/plain")
+            }
+        }
+    }
+
     private fun deploy(): RootShell.Result {
         val dir = File(filesDir, "deploy")
         if (!dir.exists()) dir.mkdirs()
@@ -142,11 +184,16 @@ class MainActivity : AppCompatActivity() {
             for (name in names) {
                 val bundled = File(dir, name).absolutePath
                 append("if [ -f $custom/$name ]; then ")
-                append("cp $custom/$name /data/local/tmp/$name 2>/dev/null || cp '$bundled' /data/local/tmp/$name; ")
-                append("else cp '$bundled' /data/local/tmp/$name; fi; ")
+                append("echo 'custom: $name'; ")
+                append("cp $custom/$name /data/local/tmp/$name 2>/dev/null || ")
+                append("{ echo 'custom copy failed: $name'; cp '$bundled' /data/local/tmp/$name; }; ")
+                append("else echo 'bundled: $name'; cp '$bundled' /data/local/tmp/$name; fi; ")
             }
             append("chmod 644 /data/local/tmp/monx.ko /data/local/tmp/monx4.ko; ")
             append("chmod 755 /data/local/tmp/handshake_capture.sh; ")
+            append("echo '== deployed =='; ")
+            append("ls -l /data/local/tmp/monx.ko /data/local/tmp/monx4.ko /data/local/tmp/handshake_capture.sh; ")
+            append("sha256sum /data/local/tmp/monx.ko /data/local/tmp/monx4.ko; ")
             append("dmesg -c >/dev/null 2>&1; true")
         }
         return RootShell.run(cmd)
@@ -227,6 +274,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnStart.isEnabled = rootOk && !capturing
         binding.btnStop.isEnabled = capturing
         binding.btnExtract.isEnabled = !capturing
+        binding.btnDiag.isEnabled = !capturing
         binding.btnShare22000.isEnabled = hasFile("monx4_cap.22000")
         binding.btnSharePcap.isEnabled = hasFile("monx4_cap.eapol.pcap")
         binding.btnShareDump.isEnabled = hasFile("monx4_cap.bin")

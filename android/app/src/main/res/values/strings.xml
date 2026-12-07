@@ -9,5 +9,6 @@
     <string name="share_22000">Share .22000</string>
     <string name="share_pcap">Share pcap</string>
     <string name="share_dump">Share dump</string>
+    <string name="diagnostics">Diagnostics / support bundle</string>
     <string name="root_fail">root: FAILED — grant superuser to MT6789 Monitor</string>
 </resources>
