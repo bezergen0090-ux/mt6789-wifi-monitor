@@ -5,6 +5,10 @@ on:
   push:
     paths:
       - "android/**"
+      - "src/**"
+      - "device/**"
+      - "scripts/**"
+      - "prebuilt/**"
       - ".github/workflows/build-apk.yml"
 
 jobs:
@@ -12,6 +16,43 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev libdw-dev libncurses-dev \
+            dwarves zstd lz4 libtinfo5 libncurses5
+
+      - name: Fetch 5.10.209 kernel source
+        run: |
+          mkdir -p .build/linux-5.10
+          curl -L --fail --retry 5 -o /tmp/linux-5.10.tar.gz \
+            "https://android.googlesource.com/kernel/common/+archive/4ea09a298bb4.tar.gz"
+          tar -xzf /tmp/linux-5.10.tar.gz -C .build/linux-5.10
+          rm -f /tmp/linux-5.10.tar.gz
+          test -f .build/linux-5.10/Makefile
+
+      - name: Fetch AOSP clang 12.0.5
+        run: |
+          mkdir -p .build/clang
+          curl -L --fail --retry 5 -o /tmp/clang-r416183b.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz"
+          tar -xzf /tmp/clang-r416183b.tar.gz -C .build/clang
+          rm -f /tmp/clang-r416183b.tar.gz
+          chmod +x .build/clang/bin/*
+          .build/clang/bin/clang --version
+
+      - name: Build 5.10.209 kernel modules
+        run: bash scripts/build_modules_5.10.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monx-modules-5.10.209
+          path: |
+            src/monx.ko
+            src/monx4.ko
+          if-no-files-found: error
 
       - uses: actions/setup-java@v4
         with:
