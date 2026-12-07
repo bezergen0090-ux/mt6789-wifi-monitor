@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             bc bison flex libssl-dev libelf-dev libdw-dev libncurses-dev \
-            dwarves zstd lz4 libtinfo5 libncurses5
+            dwarves zstd lz4 libtinfo5 libncurses5 binutils-aarch64-linux-gnu
 
       - name: Fetch 5.10.209 kernel source
         run: |

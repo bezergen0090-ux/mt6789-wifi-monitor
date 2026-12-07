@@ -9,6 +9,7 @@ JOBS=${JOBS:-$(nproc)}
 export PATH="$CLANG_DIR/bin:$PATH"
 export ARCH=arm64
 export LLVM=1
+export CROSS_COMPILE=aarch64-linux-gnu-
 
 test -f "$KERNEL_SRC/Makefile"
 test -x "$CLANG_DIR/bin/clang"
