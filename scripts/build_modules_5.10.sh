@@ -14,6 +14,7 @@ test -f "$KERNEL_SRC/Makefile"
 test -x "$CLANG_DIR/bin/clang"
 
 cp "$ROOT/device/config" "$KERNEL_SRC/.config"
+sed -i 's/^CONFIG_TRIM_UNUSED_KSYMS=y/# CONFIG_TRIM_UNUSED_KSYMS is not set/; s/^CONFIG_UNUSED_KSYMS_WHITELIST=.*/CONFIG_UNUSED_KSYMS_WHITELIST=""/' "$KERNEL_SRC/.config"
 make -C "$KERNEL_SRC" olddefconfig
 make -C "$KERNEL_SRC" modules_prepare -j"$JOBS"
 
